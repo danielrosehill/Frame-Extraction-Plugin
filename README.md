@@ -1,6 +1,6 @@
 # Frame Extraction
 
-Pull still frames out of video on Linux: naive sampling, keyframes, scene changes, exact frames for forensic review, provenance watermarks, contact sheets for AI tools, and a desktop GUI viewer.
+Pull still frames out of video on Linux: naive sampling, cropping, keyframes, scene changes, exact frames for forensic review, provenance watermarks, contact sheets for AI tools, and a desktop GUI viewer.
 
 Every mode writes to `<video dir>/<video stem>_frames/<mode>/` with a `manifest.json` (source path and SHA-256, fps, size, extraction date, params, and per frame: file, frame number, timestamp, timecode, SHA-256). Frame files are named `<stem>_f<frame>_t<HH-MM-SS.mmm>.<ext>`. The schema is shared with [Video Frame Extractor](https://github.com/danielrosehill/Video-Frame-Extractor) ([docs/manifest.md](https://github.com/danielrosehill/Video-Frame-Extractor/blob/main/docs/manifest.md)), so folders made by either can be stamped or tiled by the other.
 
@@ -10,6 +10,7 @@ Every mode writes to `<video dir>/<video stem>_frames/<mode>/` with a `manifest.
 |---|---|---|
 | `extract-interval` | Every Nth frame, every N seconds, N evenly spaced, N random (seeded) | Video Frame Extractor CLI |
 | `extract-at` | Exact frame at a time or frame number, frame ↔ time lookup | Video Frame Extractor CLI + `ffx.py lookup` |
+| `crop-frame` | Frame cropped to a rectangle or aspect ratio (16:9, 9:16, 1:1, 4:5 …) | Video Frame Extractor CLI `--crop` + `ffx.py crop-rect` |
 | `extract-keyframes` | Keyframes (I-frames) only, no full decode | `ffx.py` (ffmpeg) |
 | `extract-scenes` | First frame of each scene / shot change | `ffx.py` (ffmpeg scene score) |
 | `stamp-frames` | Burn source name, frame number, timecode, extraction date, source hash onto copies | `ffx.py` (ffmpeg drawtext) |
@@ -21,7 +22,7 @@ Every mode writes to `<video dir>/<video stem>_frames/<mode>/` with a `manifest.
 - Ubuntu or another Linux distribution, with `ffmpeg` and `ffprobe` (`sudo apt install ffmpeg`) and Python 3.10+ (`ffx.py` uses the standard library only).
 - [uv](https://docs.astral.sh/uv/) for the Video Frame Extractor skills. `scripts/vfe.sh` looks for the tool in this order:
   1. `VFE_DIR=<local clone>`: `uv run --project` in that clone
-  2. `frame-extract` / `video-frame-extractor` on `PATH` (`uv tool install git+https://github.com/danielrosehill/Video-Frame-Extractor`)
+  2. `frame-extract` / `video-frame-extractor` on `PATH` (APT package `video-frame-extractor`, or `uv tool install git+https://github.com/danielrosehill/Video-Frame-Extractor`)
   3. `uvx --from git+https://github.com/danielrosehill/Video-Frame-Extractor@${VFE_REF:-main}`, a one-off download of PySide6 and OpenCV
 
 ## Scripts
@@ -30,6 +31,7 @@ Every mode writes to `<video dir>/<video stem>_frames/<mode>/` with a `manifest.
 python3 scripts/ffx.py keyframes VIDEO [--start T --end T --format png|jpg --out DIR]
 python3 scripts/ffx.py scenes VIDEO [--threshold 0.3 --min-gap S ...]
 python3 scripts/ffx.py lookup VIDEO (--frame N | --time T)
+python3 scripts/ffx.py crop-rect [VIDEO | --size WxH] --aspect 9:16 [--scale 0.6 --center X,Y]
 python3 scripts/ffx.py stamp FOLDER [--fields source,frame,date,sha --position bottom-left --scale 40 --out DIR]
 python3 scripts/ffx.py contact-sheet FOLDER [--cols 4 --rows R --width 1600 --max N --no-labels --out FILE]
 bash scripts/vfe.sh cli (info|at|batch) ...      # Video Frame Extractor headless CLI

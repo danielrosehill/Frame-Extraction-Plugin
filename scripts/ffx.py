@@ -5,6 +5,7 @@ Subcommands (all print JSON to stdout):
   keyframes VIDEO       save every keyframe (I-frame); fast, no full decode
   scenes VIDEO          save the first frame of each scene / shot change
   lookup VIDEO          exact frame number <-> presentation time (VFR-safe)
+  crop-rect VIDEO       x,y,w,h for an aspect ratio, to pass to frame-extract --crop
   stamp FOLDER          burn source / frame / time / extraction date into copies of the frames
   contact-sheet FOLDER  tile the frames of a folder into labelled grid image(s)
 
@@ -32,7 +33,7 @@ from pathlib import Path
 TOOL = "frame-extraction-plugin"
 TOOL_VERSION = "1.0"
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp", ".bmp"}
-NAME_RE = re.compile(r"_f(\d+)_t(\d\d)-(\d\d)-(\d\d(?:\.\d+)?)\.[^.]+$")
+NAME_RE = re.compile(r"_f(\d+)_t(\d\d)-(\d\d)-(\d\d(?:\.\d+)?)(?:_crop(\d+)-(\d+)-(\d+)x(\d+))?\.[^.]+$")
 
 
 # ---------------------------------------------------------------- helpers
@@ -186,6 +187,8 @@ def load_frames(folder: Path) -> tuple[dict | None, list[dict]]:
             f["frame_number"] = int(mm.group(1))
             f["timestamp_s"] = int(mm.group(2)) * 3600 + int(mm.group(3)) * 60 + float(mm.group(4))
             f["timecode"] = timecode(f["timestamp_s"])
+            if mm.group(5):
+                f["crop"] = dict(zip("xywh", (int(mm.group(i)) for i in range(5, 9))))
         frames.append(f)
     return None, frames
 
@@ -278,6 +281,24 @@ def cmd_scenes(a) -> dict:
                             params, f"select='{expr}'", [], a.format)
 
 
+def cmd_crop_rect(a) -> dict:
+    """Largest rect of an aspect ratio (times --scale) around a centre point, clamped inside the frame."""
+    if a.size:
+        W, H = (int(x) for x in a.size.lower().split("x"))
+    else:
+        info = probe(check_video(a.video))
+        W, H = info["width"], info["height"]
+    aw, _, ah = a.aspect.partition(":")
+    ratio = float(aw) / float(ah)
+    w, h = (W, W / ratio) if W / H < ratio else (H * ratio, H)
+    w, h = max(2, int(w * a.scale)) // 2 * 2, max(2, int(h * a.scale)) // 2 * 2
+    cx, cy = (float(v) for v in a.center.split(",")) if a.center else (W / 2, H / 2)
+    x = int(min(max(cx - w / 2, 0), W - w))
+    y = int(min(max(cy - h / 2, 0), H - h))
+    return {"ok": True, "frame_size": f"{W}x{H}", "aspect": a.aspect, "x": x, "y": y, "w": w, "h": h,
+            "crop_arg": f"{x},{y},{w},{h}"}
+
+
 def cmd_lookup(a) -> dict:
     v = check_video(a.video)
     info = probe(v)
@@ -308,6 +329,9 @@ def stamp_lines(m: dict | None, f: dict, fields: list[str], folder: Path) -> lis
             lines.append(src)
         elif fld == "frame" and "frame_number" in f:
             lines.append(f"frame {f['frame_number']}  {f.get('timecode', '')}".rstrip())
+            if f.get("crop"):
+                c = f["crop"]
+                lines.append(f"crop {c['x']},{c['y']} {c['w']}x{c['h']}")
         elif fld == "time" and "frame_number" not in f and "timecode" in f:
             lines.append(f["timecode"])
         elif fld == "date" and m and m.get("extraction_date"):
@@ -452,6 +476,14 @@ def main() -> None:
     g.add_argument("--frame", type=int)
     g.add_argument("--time")
     p.set_defaults(fn=cmd_lookup)
+
+    p = sub.add_parser("crop-rect", help="x,y,w,h for an aspect ratio, for frame-extract --crop")
+    p.add_argument("video", nargs="?", help="video to read the displayed frame size from")
+    p.add_argument("--size", help="frame size WxH instead of a video")
+    p.add_argument("--aspect", required=True, help="e.g. 16:9, 9:16, 1:1, 4:5")
+    p.add_argument("--scale", type=float, default=1.0, help="fraction of the largest fitting rect (default 1)")
+    p.add_argument("--center", help="centre point x,y in source pixels (default frame centre)")
+    p.set_defaults(fn=cmd_crop_rect)
 
     p = sub.add_parser("stamp", help="burn metadata into copies of a folder's frames")
     p.add_argument("folder")
