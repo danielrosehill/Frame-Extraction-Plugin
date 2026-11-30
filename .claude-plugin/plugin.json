@@ -1,0 +1,12 @@
+{
+  "name": "frame-extraction",
+  "version": "1.0.0",
+  "description": "Video frame extraction: interval, random, keyframes, scene changes, exact frame lookup, provenance stamps, contact sheets, GUI viewer.",
+  "author": {
+    "name": "Daniel Rosehill",
+    "url": "https://github.com/danielrosehill"
+  },
+  "repository": "https://github.com/danielrosehill/Frame-Extraction-Plugin",
+  "license": "MIT",
+  "keywords": ["video", "frames", "ffmpeg", "forensics", "keyframes", "scene-detection", "contact-sheet"]
+}
